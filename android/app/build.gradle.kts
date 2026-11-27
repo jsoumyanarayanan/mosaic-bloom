@@ -24,7 +24,7 @@ android {
     }
 
     signingConfigs {
-        if (!ksProps.isEmpty) {
+        if (!ksProps.isEmpty()) {
             create("release") {
                 storeFile = file(ksProps.getProperty("storeFile"))
                 storePassword = ksProps.getProperty("storePassword")
@@ -39,7 +39,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (!ksProps.isEmpty) signingConfig = signingConfigs.getByName("release")
+            if (!ksProps.isEmpty()) signingConfig = signingConfigs.getByName("release")
         }
     }
 
