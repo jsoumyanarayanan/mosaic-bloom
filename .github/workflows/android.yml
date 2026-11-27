@@ -25,12 +25,12 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -E "error:|^e: |^ERROR|AAPT" build.log | grep -v "^> Task" | head -n 6 | while IFS= read -r line; do
-            echo "::error::$line"
-          done
-          summary=$(sed -n '/What went wrong/,/^\* Try/p' build.log | head -n 20)
-          summary="${summary//'%'/'%25'}"
-          echo "::error title=Gradle failure::${summary//$'\n'/%0A}"
+          set +e +o pipefail
+          report() { local t="$1" s="$2"; s="${s//'%'/'%25'}"; s="${s//$'\r'/}"; echo "::error title=$t::${s//$'\n'/%0A}"; }
+          report "Compiler errors" "$(grep -E 'error:|^e: |^ERROR|AAPT' build.log | grep -v '^> Task' | head -n 12)"
+          report "What went wrong" "$(sed -n '/What went wrong/,/^\* Try/p' build.log | head -n 25)"
+          report "Log tail" "$(grep -v '^> Task' build.log | tail -n 40)"
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: mosaic-bloom-debug-apk
