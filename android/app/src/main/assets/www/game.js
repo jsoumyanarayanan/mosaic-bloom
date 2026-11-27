@@ -165,7 +165,7 @@
     rnd = mulberry32(seed);
     G = {
       mode, level: level || 0, seed, artIdx, title, grid: emptyGrid(0), revealed: emptyGrid(false),
-      tray: [], score: 0, combo: 0, gap: 0, pieces: 0, bestCombo: 0, revived: false, arts: 0, over: false, won: false
+      tray: [], score: 0, combo: 0, gap: 0, pieces: 0, bestCombo: 0, revives: 0, arts: 0, over: false, won: false
     };
     // Gentle onboarding: early levels start partly painted.
     if (mode === 'level') {
@@ -541,15 +541,40 @@
     persist();
     const btns = [];
     if (save.power.bomb > 0) btns.push(['Use a Bomb', 'daily', () => { closeModal(); G.over = false; tool = 'bomb'; updateHud(); toast('Tap the board to blast a 3×3 area'); }]);
-    if (!G.revived) btns.push(['Free revive', 'primary', () => { closeModal(); revive(); }]);
+    const used = G.revives || 0;
+    if (used < MAX_REVIVES) btns.push([bridge && bridge.showRewarded ? '▶ Watch ad to revive' : 'Revive', 'primary', () => { closeModal(); reviveWithAd(); }]);
     btns.push(['Try again', '', () => { closeModal(); const m = G.mode, l = G.level; newGame(m, l); }]);
     btns.push(['Menu', 'ghost', () => { closeModal(); G = null; save.game = null; persist(); goHome(); }]);
     const pct = Math.round(revealedCount() / 64 * 100);
     openModal('Out of space!', G.artIdx, G.mode === 'endless' ? `Score ${G.score.toLocaleString()} · Best ${save.bestEndless.toLocaleString()}` : `You painted ${pct}% of the picture.\nSo close — keep going?`, btns, 0, G.revealed);
   }
-  // Revive: clears the four middle rows (no paint). Hook a rewarded ad here later.
+  // ---------- rewarded-ad revive ----------
+  // On Android the revive costs one rewarded ad (AdMob). If no ad can be shown
+  // (offline, no fill, no consent) the player still gets the revive: never punish
+  // them for an ad that isn't there. In a plain browser there are no ads at all.
+  const MAX_REVIVES = 2;
+  let adPending = false;
+  function reviveWithAd() {
+    if (!G || G.won) return;
+    if (!bridge || !bridge.showRewarded) { revive(); return; }
+    if (adPending) return;
+    adPending = true;
+    if (AC && AC.state === 'running') AC.suspend();
+    bridge.showRewarded();
+  }
+  window.onRewardedResult = result => {
+    if (!adPending) return;
+    adPending = false;
+    if (AC && AC.state === 'suspended') AC.resume();
+    if (!G || G.won) return;
+    if (result === 'earned') { revive(); toast('Revived! Keep painting'); }
+    else if (result === 'unavailable') { revive(); toast('No ad available right now — this revive is on us'); }
+    else { toast('Watch the whole ad to revive'); gameOver(); }
+  };
+
+  // Revive: clears the four middle rows (no paint).
   function revive() {
-    G.revived = true; G.over = false; const t = now();
+    G.revives = (G.revives || 0) + 1; G.over = false; const t = now();
     for (let r = 2; r < 6; r++) for (let c = 0; c < N; c++) if (G.grid[r][c]) { clearing.push({ r, c, color: G.grid[r][c], t0: t + c * 25 }); G.grid[r][c] = 0; }
     shake = 10; sfx.bomb(); dealTray(); updateHud(); saveGame();
   }
@@ -646,7 +671,12 @@
     $('#btnSound').classList.toggle('off', !save.settings.sound);
     $('#btnHaptic').textContent = save.settings.haptics ? 'Haptics on' : 'Haptics off';
     $('#btnHaptic').classList.toggle('off', !save.settings.haptics);
+    const privacy = !!(bridge && bridge.isPrivacyOptionsRequired && bridge.isPrivacyOptionsRequired());
+    $('#btnPrivacy').classList.toggle('hidden', !privacy);
   }
+  $('#btnPrivacy').onclick = () => { sfx.tap(); if (bridge && bridge.showPrivacyOptions) bridge.showPrivacyOptions(); };
+  // Consent status arrives a moment after launch; re-check the privacy button then.
+  setTimeout(() => { if (!$('#home').classList.contains('hidden')) refreshHome(); }, 3000);
   function resume(mode) {
     const g = save.game;
     if (g && g.mode === mode && (mode !== 'daily' || g.seed === dayIndex() * 7919)) { G = g; G.undo = null; rnd = mulberry32((Math.random() * 1e9) | 0); startPlay(); return true; }

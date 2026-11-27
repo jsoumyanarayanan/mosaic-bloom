@@ -24,8 +24,20 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
 
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.ump.ConsentInformation;
+import com.google.android.ump.ConsentRequestParameters;
+import com.google.android.ump.UserMessagingPlatform;
+
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Hosts the HTML5 game from app assets (served on a secure local origin so
@@ -34,6 +46,14 @@ import java.io.FileOutputStream;
 public class MainActivity extends ComponentActivity {
     private static final String START_URL = "https://appassets.androidplatform.net/assets/www/index.html";
     private WebView web;
+
+    // ---- ads state (touched on the main thread; `rewarded` read from the JS thread) ----
+    private ConsentInformation consent;
+    private final AtomicBoolean adsStarted = new AtomicBoolean(false);
+    private volatile RewardedAd rewarded;
+    private boolean loadingAd = false;
+    private boolean earnedReward = false;
+    private int loadRetries = 0;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -90,6 +110,82 @@ public class MainActivity extends ComponentActivity {
                 });
             }
         });
+
+        gatherConsentThenStartAds();
+    }
+
+    // ---------------- Ads: consent (UMP) -> init -> preload rewarded ----------------
+
+    /** Shows Google's consent form where the law requires it (EEA/UK/Switzerland), then starts ads. */
+    private void gatherConsentThenStartAds() {
+        consent = UserMessagingPlatform.getConsentInformation(this);
+        consent.requestConsentInfoUpdate(this, new ConsentRequestParameters.Builder().build(),
+                () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(this, formError -> {
+                    if (consent.canRequestAds()) startAds();
+                }),
+                requestError -> { /* offline or misconfigured: try with any consent we already have */ });
+        // A consent decision from a previous launch lets ads start right away.
+        if (consent.canRequestAds()) startAds();
+    }
+
+    private void startAds() {
+        if (!adsStarted.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            MobileAds.initialize(this, status -> {});
+            runOnUiThread(this::loadRewarded);
+        }).start();
+    }
+
+    private void loadRewarded() {
+        if (loadingAd || rewarded != null || isFinishing()) return;
+        loadingAd = true;
+        RewardedAd.load(this, BuildConfig.REWARDED_AD_UNIT, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+            @Override
+            public void onAdLoaded(RewardedAd ad) {
+                loadingAd = false;
+                loadRetries = 0;
+                rewarded = ad;
+            }
+
+            @Override
+            public void onAdFailedToLoad(LoadAdError error) {
+                loadingAd = false;
+                rewarded = null;
+                // Back off: 5s, 10s, 20s ... capped at 2 min.
+                long delay = Math.min(120_000L, 5_000L << Math.min(loadRetries++, 5));
+                web.postDelayed(MainActivity.this::loadRewarded, delay);
+            }
+        });
+    }
+
+    private void showRewarded() {
+        RewardedAd ad = rewarded;
+        if (ad == null) {
+            sendRewardResult("unavailable");
+            loadRewarded();
+            return;
+        }
+        rewarded = null;
+        earnedReward = false;
+        ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override
+            public void onAdDismissedFullScreenContent() {
+                sendRewardResult(earnedReward ? "earned" : "skipped");
+                loadRewarded();
+            }
+
+            @Override
+            public void onAdFailedToShowFullScreenContent(AdError adError) {
+                sendRewardResult("unavailable");
+                loadRewarded();
+            }
+        });
+        ad.show(this, rewardItem -> earnedReward = true);
+    }
+
+    /** Tells the game how the ad ended: "earned", "skipped" or "unavailable". */
+    private void sendRewardResult(String result) {
+        if (web != null) web.evaluateJavascript("window.onRewardedResult && window.onRewardedResult('" + result + "')", null);
     }
 
     private void goImmersive() {
@@ -195,6 +291,32 @@ public class MainActivity extends ComponentActivity {
                 } catch (ActivityNotFoundException ignored) {
                 }
             });
+        }
+
+        /** True when a rewarded ad is loaded and can be shown immediately. */
+        @JavascriptInterface
+        public boolean isRewardedReady() {
+            return rewarded != null;
+        }
+
+        /** Shows the rewarded ad; the outcome arrives via window.onRewardedResult(result). */
+        @JavascriptInterface
+        public void showRewarded() {
+            runOnUiThread(MainActivity.this::showRewarded);
+        }
+
+        /** Whether the user must be offered a way to change their ad-consent choice. */
+        @JavascriptInterface
+        public boolean isPrivacyOptionsRequired() {
+            return consent != null && consent.getPrivacyOptionsRequirementStatus()
+                    == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+        }
+
+        @JavascriptInterface
+        public void showPrivacyOptions() {
+            runOnUiThread(() -> UserMessagingPlatform.showPrivacyOptionsForm(MainActivity.this, formError -> {
+                if (consent.canRequestAds()) startAds();
+            }));
         }
 
         @JavascriptInterface
