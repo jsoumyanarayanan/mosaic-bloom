@@ -49,5 +49,21 @@ Then open http://localhost:5173 (use the phone-sized device mode in your browser
 2. **Name check:** search "Mosaic Bloom" on Play and in trademark databases (USPTO / WIPO). Don't use competitors' names in your title or keywords.
 3. **Signing:** create an upload key in Android Studio (Build → Generate Signed Bundle). Put its details in `android/keystore.properties` (it's in .gitignore). Then build the release bundle with `gradle bundleRelease` and enroll in Play App Signing.
 4. **Icon and screenshots:** the launcher icon is a vector mosaic. Play also needs a 512×512 PNG icon, a 1024×500 feature graphic and phone screenshots.
-5. **Privacy policy:** the app collects nothing today. Once you add ads or analytics, you need a policy URL and the Data safety form.
+5. **AdMob (rewarded revive):** see the section below. Ads mean you need a privacy policy URL, and the Play Console *Data safety* form must declare the Advertising ID and data the AdMob SDK collects. Also tick "Contains ads".
 6. **Testing track:** new personal developer accounts must run a **closed test with at least 12 testers for 14 days** before they can publish to production. Plan for this in your timeline.
+
+## AdMob rewarded revive
+
+When the board fills up, the **Watch ad to revive** button shows a rewarded video. Each game allows up to 2 revives. Watching the whole ad clears the middle 4 rows. Skipping it gives no revive. If no ad is available (offline, no fill, or no consent), the player gets the revive for free.
+
+- **Consent:** on launch, Google's consent form (UMP) appears for users in the EEA, UK and Switzerland. Those users also see a **Privacy choices** button on the home screen. In AdMob, go to *Privacy & messaging*, create a **GDPR message** and publish it. Without that message, ads won't serve to those users.
+- **Test vs real IDs:** debug builds always use Google's test ad IDs. **Never tap real ads on your own phone**, because AdMob can ban the account for invalid traffic.
+- **Your real IDs (release builds only):**
+  1. In AdMob, create an Android app and a **Rewarded** ad unit.
+  2. Add them to `~/.gradle/gradle.properties` (keep them out of git):
+     ```
+     admobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+     admobRewardedId=ca-app-pub-XXXXXXXXXXXXXXXX/ZZZZZZZZZZ
+     ```
+  3. Build with `gradle bundleRelease`. If the properties are missing, release builds fall back to test IDs, which earn nothing.
+- **app-ads.txt:** host the `app-ads.txt` line that AdMob gives you on the developer website listed in Play Console. Without it, fill and revenue drop.
