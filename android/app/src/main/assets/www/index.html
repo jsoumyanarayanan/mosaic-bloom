@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#12142b">
+<title>Mosaic Bloom</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <section id="home" class="screen">
+    <div class="logo">
+      <canvas id="logoArt" width="16" height="16"></canvas>
+      <h1>Mosaic <span>Bloom</span></h1>
+      <p class="tag">Place blocks. Clear lines. Paint the hidden picture.</p>
+    </div>
+    <div class="menu">
+      <button id="btnPlay" class="btn primary"><span class="big">Play</span><small id="playSub">Level 1</small></button>
+      <button id="btnDaily" class="btn daily"><span class="big">Daily Art</span><small id="dailySub"></small></button>
+      <div class="row">
+        <button id="btnEndless" class="btn"><span>Endless</span><small id="endSub"></small></button>
+        <button id="btnGallery" class="btn"><span>Gallery</span><small id="galSub"></small></button>
+      </div>
+    </div>
+    <div class="foot">
+      <button id="btnSound" class="chip">Sound on</button>
+      <button id="btnHaptic" class="chip">Haptics on</button>
+    </div>
+  </section>
+
+  <section id="play" class="screen hidden">
+    <header class="hud">
+      <button id="btnBack" class="icon" aria-label="Back to menu">‹</button>
+      <div class="mid">
+        <div id="hudTitle"></div>
+        <div class="prog"><div id="progFill"></div></div>
+        <div id="hudSub"></div>
+      </div>
+      <canvas id="mini" width="16" height="16" aria-label="Artwork progress"></canvas>
+    </header>
+    <div class="scorebar">
+      <div class="stat"><small>Score</small><b id="score">0</b></div>
+      <div id="comboTag" class="combo"></div>
+      <div class="stat r"><small id="rightLbl">Pieces</small><b id="rightVal">0</b></div>
+    </div>
+    <canvas id="cv"></canvas>
+    <footer class="power">
+      <button id="pUndo" class="pw"><i>↶</i><span>Undo</span><em id="cUndo">1</em></button>
+      <button id="pRot" class="pw"><i>⟳</i><span>Rotate</span><em id="cRot">2</em></button>
+      <button id="pBomb" class="pw"><i>✸</i><span>Bomb</span><em id="cBomb">1</em></button>
+    </footer>
+  </section>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card">
+      <h2 id="mTitle"></h2>
+      <canvas id="mArt" width="16" height="16"></canvas>
+      <div id="mStars" class="stars"></div>
+      <p id="mText"></p>
+      <div id="mBtns" class="btns"></div>
+    </div>
+  </div>
+
+  <div id="gallery" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card wide">
+      <h2>Gallery</h2>
+      <p id="galText" class="muted"></p>
+      <div id="galGrid" class="grid"></div>
+      <div class="btns"><button class="btn" id="galClose">Close</button></div>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
